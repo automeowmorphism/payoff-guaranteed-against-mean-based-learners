@@ -1,0 +1,14 @@
+{
+  "challenge_module": "SteeringChallenge",
+  "solution_module": "Steering",
+  "theorem_names": [
+    "Steering.uniform_approximation",
+    "Steering.no_decision",
+    "Steering.Five.value_and_path_bound"
+  ],
+  "permitted_axioms": [
+    "propext",
+    "Quot.sound",
+    "Classical.choice"
+  ]
+}

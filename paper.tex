@@ -1,0 +1,719 @@
+\documentclass[11pt]{amsart}
+\usepackage{amssymb}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage{microtype,enumitem,booktabs}
+\usepackage[margin=1.1in]{geometry}
+\usepackage[hidelinks,pdfauthor={}]{hyperref}
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{maintheorem}{Theorem}
+\renewcommand{\themaintheorem}{\Alph{maintheorem}}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\theoremstyle{remark}
+\newtheorem{remark}[theorem]{Remark}
+\setlist[enumerate,1]{label=\textup{(\roman*)},leftmargin=2.2em}
+\numberwithin{equation}{section}
+
+\newcommand{\R}{\mathbb R}
+\newcommand{\Q}{\mathbb Q}
+\newcommand{\Z}{\mathbb Z}
+\newcommand{\eps}{\varepsilon}
+\newcommand{\norm}[1]{\lVert #1\rVert}
+\newcommand{\abs}[1]{\lvert #1\rvert}
+\newcommand{\code}[1]{\langle #1\rangle}
+\newcommand{\src}{\operatorname{src}}
+\newcommand{\tgt}{\operatorname{tgt}}
+\newcommand{\sm}{\sigma}
+\newcommand{\cV}{\mathcal V}
+\newcommand{\cE}{\mathcal E}
+\newcommand{\cT}{\mathcal T}
+\newcommand{\cK}{\mathcal K}
+\newcommand{\halt}{\mathrm{halt}}
+\newcommand{\none}{\varnothing}
+
+\title[The payoff guaranteed against mean-based learners]{Approximating the payoff guaranteed against mean-based learners}
+\thanks{GPT-6.3 Astra of OpenAI found the three theorems with proofs on paper, among them the reduction of the dimension in Lemma~\ref{lem:exists}, the invariant of Section~\ref{sec:undecidable} and the game of Theorem~\ref{thm:five}, and wrote the formal statements. Claude Opus 5.6 of Anthropic found the certificates that a finite grid can verify and the version of Section~\ref{sec:undecidable} with stacks, wrote the formal proofs in Lean, and wrote this paper. The proofs of the three main theorems have been checked in Lean.}
+\date{December 2026}
+\subjclass[2020]{Primary 91A26; Secondary 03D35, 91A05, 68T05}
+\keywords{repeated games, mean-based learning, Stackelberg value, computability, undecidability}
+
+\begin{document}
+
+\begin{abstract}
+One algorithm approximates to any accuracy the value $U^*$ of a control problem, for all rational games in which the learner's payoff vectors generate every state up to a constant. Under slightly stronger assumptions $U^*$ is the supremum of the expected payoffs per round that a non-adaptive optimizer can guarantee in the long run against all mean-based learners. But for some fixed numbers of actions and fixed payoffs of the optimizer, no algorithm decides from the learner's payoffs whether $U^*$ is positive, or whether it exceeds the Stackelberg value. Deng, Schneider and Sivan (arXiv:1909.13861) introduced the control problem in 2019 and asked whether its solution is computable. We do not treat the same question for contracts (arXiv:2401.16198). For the approximation we bound the cost of steering the learner from below by functions that a finite grid can verify. For the undecidability we build games in which the optimizer can earn something exactly when a given machine halts. We also give a game with five learner actions in which no bounded number of steps suffices. The three theorems on the control problem are formalized in Lean~4 with Mathlib. The theorem connecting it with learners is cited, not formalized.
+\end{abstract}
+
+\maketitle
+
+\section{Introduction}
+
+Two players play a finite game many times. One of them, the \emph{learner}, uses a learning algorithm that mostly plays actions that have done well so far. The other one, the \emph{optimizer}, knows this and can plan ahead. By its present actions it steers what the learner will do later, and it may earn more in this way than by committing to one mixed action. How much can it earn in the long run?
+
+Deng, Schneider and Sivan \cite{DSS} studied what the optimizer can guarantee against a whole class of learning algorithms, if it fixes its actions in advance. They reduced this question to a control problem whose optimal value we call $U^*$. They write: ``Understanding how to efficiently solve this control problem (or whether the optimal solution is even computable) is an intriguing open question'' \cite[Section~4]{DSS}. For rational games that satisfy their assumptions, we give an algorithm that approximates $U^*$ to any accuracy and finds a strategy of the control problem that earns almost $U^*$. We say nothing about its running time. We also show that no algorithm always decides whether steering the learner earns the optimizer anything extra, and that an optimal strategy with finitely many steps need not exist.
+
+\subsection*{The control problem}
+The optimizer has $m\ge1$ actions and the learner has $N\ge1$ actions. If they play $a$ and $j$, then the optimizer gets $u_O(a,j)$ and the learner gets $u_L(a,j)$. We regard $u_O$ and $u_L$ as real $m\times N$ matrices and extend them linearly to mixed actions $\alpha$ of the optimizer. For such an $\alpha$ let $u_L(\alpha)\in\R^N$ be the vector of the numbers $u_L(\alpha,j)$.
+
+The \emph{state} of the learner is the vector $P\in\R^N$ of the cumulative payoffs that its actions would have had so far. Let
+\[
+S_j=\{P\in\R^N:P_i\le P_j\text{ for all }i\}
+\]
+be the set of states in which $j$ is a best action. We call it \emph{region} $j$. A \emph{step} from $P$ to $Q$ consists of a mixed action $\alpha$, a duration $t\ge0$ and a learner action $j$ such that
+\[
+Q=P+t\,u_L(\alpha),\qquad P\in S_j,\quad Q\in S_j .
+\]
+In case of a tie the optimizer may choose $j$. A \emph{path} from $P$ is a finite sequence of steps, each starting where the previous one ends, whose durations have sum $1$. Its \emph{payoff} is the sum of $t\,u_O(\alpha,j)$ over its steps. A \emph{strategy} is a path from the origin, and
+\[
+U^*=\sup\{\text{payoff of }\pi:\pi\text{ a strategy}\}.
+\]
+The number of steps is finite, but not bounded. The \emph{Stackelberg value} $V$ is the supremum of $u_O(\alpha,j)$ over all $\alpha$ and $j$ with $u_L(\alpha)\in S_j$. It is attained, since for each of the finitely many $j$ these $\alpha$ form a compact set. It is what the optimizer earns by committing to the best mixed action if ties are resolved in its favour, and it is the best payoff of a strategy with one step, since these pairs $(\alpha,j)$ are exactly the strategies with one step. So $U^*\ge V$, and $U^*>V$ means that it pays to steer the learner.
+
+Let $T$ be the number of rounds. A learning algorithm is \emph{mean-based} if there are numbers $\gamma_T$ with $\gamma_T\to0$ such that in each round it plays each action whose cumulative payoff is more than $\gamma_TT$ behind that of another action with probability at most $\gamma_T$; see \cite[Definition~2]{DSS}. For example, multiplicative weights and follow-the-perturbed-leader with suitable parameters are mean-based, as Braverman, Mao, Schneider and Weinberg have shown; see \cite[Section~2]{DSS}.
+
+Deng, Schneider and Sivan make two assumptions on the learner's payoffs. The nonnegative combinations of the vectors $u_L(\alpha)$ generate $\R^N$. No learner action $j$ is \emph{weakly dominated}, that is, no mixture of the other learner actions does at least as well as $j$ against every action of the optimizer. The first assumption implies the second. Under these assumptions \cite[Theorem~10]{DSS} says the following for every $\eps>0$. There is a non-adaptive strategy of the optimizer, that is, one fixed in advance, that guarantees an expected payoff of at least $(U^*-\eps)T-o(T)$ against each mean-based learner, where the term $o(T)$ may depend on the learner. And no non-adaptive strategy guarantees at least $(U^*+\eps)T+o(T)$ against all of them. So $U^*$ is about what works against all these learners. The theorem gives no upper bound for the payoff against a particular one. This is why $U^*$ matters. We use their theorem only as motivation, and study $U^*$ itself, also where their first assumption is weakened as follows.
+
+For the approximation we need less than this assumption. We say that the learner's payoffs \emph{generate every state up to a constant} if for every $P\in\R^N$ there is a $c\in\R$ such that $P+(c,\dots,c)$ is a nonnegative combination of the vectors $u_L(\alpha)$.
+
+\subsection*{Results}
+A question about algorithms needs an input that can be written down, so we let the payoffs be rational.
+
+\begin{maintheorem}\label{thm:approx}
+There is an algorithm with the following property. Its input consists of $m,N\ge1$, two rational $m\times N$ matrices $u_O$ and $u_L$, and an integer $n\ge0$. If the learner's payoffs generate every state up to a constant, then it halts and returns a rational number $q$ with
+\[
+\abs{q-U^*}\le\frac1{n+1}.
+\]
+\end{maintheorem}
+
+So under the assumptions of \cite{DSS} the value $U^*$ is computable in the usual sense for real numbers: it can be found to any desired accuracy. This does not make it possible to compare $U^*$ with a given number, even with $0$ or with $V$.
+
+\begin{maintheorem}\label{thm:nodecision}
+There are $m,N\ge1$ and a rational $m\times N$ matrix $u_O$ with entries in $[-1,1]$ such that every algorithm that reads a rational $m\times N$ matrix and answers yes or no, if it halts, has the following defect. For some rational $m\times N$ matrix $u_L$ with entries in $[-1,1]$, it does not halt, or its answer is incorrect both for the question ``Is $U^*>0$?'' and for the question ``Is $U^*>V$?''. Here $u_L$ can be chosen such that the nonnegative combinations of the vectors $u_L(\alpha)$ generate $\R^N$, no learner action is weakly dominated, and $V=0$.
+\end{maintheorem}
+
+The two theorems fit together because $U^*$ can be positive and extremely small. If $U^*>0$, then a sufficiently accurate approximation shows it. If $U^*=0$, then better and better approximations need not tell us when we may stop. In fact, no algorithm halts for exactly those games of Theorem~\ref{thm:nodecision} for which $U^*=0$. Otherwise we could run it in parallel with the search for an approximation that shows $U^*>0$, and decide between the two cases. For a similar reason, no algorithm halts on every rational game that satisfies the assumptions of \cite{DSS} and returns a rational number $b>0$ such that $U^*=V$ or $U^*-V\ge b$. For the games of Theorem~\ref{thm:nodecision}, where $V=0$, an approximation of $U^*$ with an error less than $b/2$ would then decide whether $U^*>0$.
+
+The third theorem is about the number of steps. Let $N=5$ and $m=13$. Let $e_1,\dots,e_5$ be the standard basis of $\R^5$. The optimizer has three main actions $I$, $A$, $B$, and ten more, which we write as $\pm e_i$. The payoffs are as follows.
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule
+action&learner's payoffs&optimizer's payoffs\\
+\midrule
+$I$&$(-1,0,0,0,0)$&$0$ if $j=3$, and $-10$ otherwise\\
+$A$&$(1,-\frac12,-1,0,0)$&$1$ if $j=4$, and $-10$ otherwise\\
+$B$&$(-\frac12,1,-1,0,0)$&$1$ if $j=5$, and $-10$ otherwise\\
+$\pm e_i$, $i=1,\dots,5$&$\pm e_i$&$-10$\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\begin{maintheorem}\label{thm:five}
+For this game $U^*=\frac23$. For every integer $K\ge1$ put
+\[
+c_K=2^{1-K},\qquad b_K=\frac{2-2c_K}{3-2c_K}<\frac23 .
+\]
+Then $b_K$ is the largest payoff of a strategy with exactly $K$ steps, and no strategy with at most $K$ steps has a larger payoff. Moreover, for every state $P$, a path with at most $K$ steps from $P$ to $rP$ with $r\ge1$ has payoff at most $b_K$. The nonnegative combinations of the vectors $u_L(\alpha)$ generate $\R^5$, and no learner action is weakly dominated.
+\end{maintheorem}
+
+So no bounded number of steps suffices for this game, and no strategy attains $U^*$. Finitely many sequences of learner actions do not suffice either, as we explain below under related work. This is related to a question of Arunachaleswaran, Collina and Schneider \cite[Section~5.2]{ACS}. In the theorem the steps may use a learner action several times. The paths from $P$ to $rP$ matter for a reason given in \cite[Section~4]{DSS}: the optimizer can first steer the learner to the gaps between the payoffs in $P$, if every state can be generated up to a constant, and then repeat the path at the scales $1,r,r^2,\dots$. If the state that has been reached is $P+(c,\dots,c)$, then every copy of the path is shifted by the same constant $c$, which does not change the regions. After normalization the payoffs tend to the payoff of the path, so this is a lower bound for $U^*$ as well.
+
+Deng, Schneider and Sivan conjectured that $U^*$ is always the payoff of a path of one of these two kinds, with at most $N$ steps in distinct regions. For our game, Theorem~\ref{thm:five} with $K=5$ gives at most $\frac{15}{23}$ for such paths. As we read it, this does not agree with Conjecture~11 of \cite{DSS}. We may have misread a definition or an assumption. The theorems of \cite{DSS} are not affected. A record of Yuanhongde Wang \cite{Wang} appeared before this paper. According to its public description it contains a different example, for paths through distinct regions, with value $1$ against at most $\frac{20}{21}$, and does not settle whether the number of steps is bounded if regions may be repeated, or whether $U^*$ is computable. We found this record after our proof was finished, and we know only its description.
+
+\subsection*{Ideas of the proofs}
+\emph{A price for steering.} It is easy to find lower bounds for $U^*$: try strategies. The problem is to find upper bounds, since strategies can be arbitrarily long. Here we allow sequences of steps of any total duration, call the sum of the numbers $t\,u_O(\alpha,j)$ over the steps the reward, and identify states that differ by a constant. Suppose that the optimizer has to pay $q$ for each unit of time. The \emph{cost} of such a sequence is then $q$ times its duration minus its reward. If $q\ge U^*$, then no sequence of steps from the origin has negative cost. Under our assumption the learner can be steered to every state. So each state has a price, the infimum of the costs of getting there. As a function of the state this price satisfies two conditions: it is nonnegative, and in each step it grows by at most the cost of the step. Conversely, if \emph{any} function $g$ with $g(0)=0$ satisfies them, then $U^*\le q$. Such a function is called a \emph{potential}. If it is only almost nonnegative, then we still get almost the same bound.
+
+An algorithm can search only for potentials with a finite description. So we have to show that the price can be approximated by such functions, with conditions that can be checked in finite time. We do this by induction on the dimension. The price is homogeneous: twice the state costs twice as much. It is also Lipschitz. So near the ray through a state $p\ne0$ its value at $p$ and its upper directional derivatives at $p$ in the directions across the ray give an upper estimate, with a uniformly small error. These derivatives again form a homogeneous Lipschitz function that grows in each step by at most a certain cost, in one dimension less, so by induction it can be approximated. It need not be nonnegative, but the induction does not need this. We get local approximations. We make them slightly smaller than the price near $p$ and larger than the price outside a small cone around the ray through $p$, so that the minimum of finitely many of them satisfies the second condition with slightly larger costs, and is almost nonnegative. The result is a finite tree of rational data. Those of its conditions that involve infinitely many points are strict inequalities on a compact set, which can be verified on a fine enough finite grid.
+
+\emph{A machine inside the game.} For Theorem~\ref{thm:nodecision} we write the contents of the stacks of a machine into the entries of a vector, as digits of rational numbers. The learner's state contains many such vectors, one block for each place in the program. The optimizer can move mass from one block to another, and in this way it carries out the steps of the machine. It earns something only if mass arrives in the block that means that the machine has halted. Each step of the machine makes the mass smaller by a constant factor, and so the payoff that we get from a halting computation is exponentially small in its length.
+
+The optimizer cannot be forced to follow the program. It may stop in the middle of an operation, mix operations, or take a wrong branch. The game has actions that push the state in any direction, and they allow the optimizer to repair any inconsistency, but they are expensive. So is every other action that is used where it is not intended. The proof consists of an invariant. Let $E$ be the total size of all unintended actions so far. Then the total mass is at most a constant times $E$, or almost all mass is at one place of the program and its immediate successors, and its content, decoded together, is close to a multiple of one that the machine really reaches. Here ``almost all'' and ``close'' mean up to a constant times $E$. The constants do not depend on the length of the computation. So without a halting computation the mass that arrives in the last block is at most a constant times $E$, and the unintended actions cost more.
+
+\emph{Five actions.} In Theorem~\ref{thm:five} consider by how much the first and the second learner action are behind the best one. We call the sum of these two gaps the store. In region $3$ the action $I$ earns nothing and increases the first gap. The actions $A$ and $B$ earn $1$ per unit of time in the regions $4$ and $5$, respectively. There each of them decreases one of the two gaps and increases the other one half as fast. So these actions, used as intended, never use up the store completely in finitely many steps.
+
+\subsection*{Related work}
+Deng, Schneider and Sivan \cite{DSS} show that the optimizer cannot earn more than $V$ per round in the long run against a no-regret learner if the game is constant-sum or the learner has only two actions \cite[Theorems~5 and~8]{DSS}, and that it can earn more than $V$ against mean-based learners in general \cite[Theorem~9]{DSS}. For repeated contracts, Guruganesh et al.\ \cite{GKSTVWW} ask whether there is ``any efficient (or even computable) algorithm'' for the analogous value \cite[Section~4.1]{GKSTVWW}. Our results do not answer their question. We have not shown that the games that come from contracts satisfy the assumption of Theorem~\ref{thm:approx}, or that contracts can produce the games of Theorem~\ref{thm:nodecision}.
+
+Arunachaleswaran, Collina and Schneider \cite[Section~5]{ACS} study the same control problem for a family of games with two optimizer actions and three learner actions. They state that three steps are enough there, either from the origin or in a path from some $P$ to $rP$, and that finitely many linear programs compute the optimum. They ask whether there is a bound on the total number of possible sequences of learner actions in more general games, and remark that a small bound would allow for efficient optimization. They describe a state by the cumulative actions $x\in\R^m$ of the optimizer, and the state in our sense is the corresponding combination of the vectors $u_L(a)$. So their paths from $x$ to $rx$ become paths from $P$ to $rP$ here, if we scale them to duration one. For the game of Theorem~\ref{thm:five} no finite set of sequences is enough to reach $U^*$. The sequences in such a set have a largest length $K$, and so strategies and paths from some $P$ to $rP$ with these sequences, and averages of them, have payoff at most $b_K<U^*$.
+
+Several papers show that it is hard to play well against a given learning algorithm when the game or the number of rounds is part of the input. All of the following results assume $\mathsf P\ne\mathsf{NP}$. Assos, Dagan and Daskalakis \cite{ADD} show that there is no fully polynomial-time approximation scheme for the optimal payoff in general-sum games against a learner that plays a best response to the past. Assos, Dagan and Rajaraman \cite{ADR} show that no polynomial-time algorithm finds strategies against multiplicative weights, with certain learning rates, whose payoff is within $cT$ of the optimum for a small constant $c>0$, for games that may grow with the number $T$ of rounds. Su and Vlatakis-Gkaragkounis \cite{SV} extend this to every fixed family of deterministic mean-based learners with a certain rate, also if the algorithm may return rational mixed actions and is compared only with the best sequence of pure actions. Overman \cite{Overman} shows that it is hard to approximate the optimal payoff against replicator dynamics within some constant for an optimizer restricted to constant strategies, even if the sum of the payoff matrices has rank one. In these problems the horizon is finite. Here the input is a game and, for the approximation, the desired accuracy. There is no number of rounds, and we ask what can be computed at all. We say nothing about running times.
+
+A related undecidability result is due to Asarin, Maler and Pnueli \cite{AMP}. They study systems that move with a constant velocity in each of finitely many polyhedral regions, and proved that reachability is undecidable for them in three or more dimensions. Two things are different here. The regions are only the cones $S_j$, and the motion is not given by the system but chosen by a player who maximizes an average. So the main work is to show that deviations do not pay. Bouyer, Jaziri and Markey \cite{BJM} give an algorithm that approximates the value for a class of weighted timed games in which the value problem is undecidable.
+
+We know of no earlier proofs of Theorems~\ref{thm:approx} and~\ref{thm:nodecision}. We looked for earlier answers in the papers that cite \cite{DSS} and on the web, and found none, but we may have missed some.
+
+\subsection*{Limits of the results}
+The algorithm of Theorem~\ref{thm:approx} is a search through all certificates. We prove no bound on its running time. If the learner's payoffs do not generate every state up to a constant, then we do not claim that it halts. The games of Theorem~\ref{thm:nodecision} are artificial. They are built from a machine and have many actions, and the theorem does not say that the question is hard for games that occur in practice.
+
+\subsection*{Outline}
+Section~\ref{sec:gaps} replaces states by gaps between payoffs. Section~\ref{sec:approx} proves Theorem~\ref{thm:approx}, Section~\ref{sec:undecidable} Theorem~\ref{thm:nodecision} and Section~\ref{sec:five} Theorem~\ref{thm:five}. Section~\ref{sec:lean} says what has been formalized.
+
+\section{Gaps}\label{sec:gaps}
+
+Only differences between the learner's cumulative payoffs matter for the control problem, as is noted in \cite[Section~4]{DSS}. The \emph{gaps} of a state $P$ are the numbers $x_k=\max_iP_i-P_k$. They form a vector $x\ge0$, and $P\in S_j$ if and only if $x_j=0$. For an optimizer action $a$ and a learner action $j$ let $v_a^j\in\R^N$ be the vector with the coordinates
+\[
+(v_a^j)_k=u_L(a,j)-u_L(a,k)\qquad(k=1,\dots,N),
+\]
+so that its coordinate $j$ is $0$.
+
+A \emph{move} in region $j$ is given by amounts $s_a\ge0$, one for each optimizer action. It leads from a vector $x\ge0$ with $x_j=0$ to $y=x+\sum_as_av_a^j$, and it is allowed only if $y\ge0$. Its duration is $\sum_as_a$ and its reward is $\sum_as_au_O(a,j)$. A \emph{gap path} is a finite sequence of moves, each starting where the previous one ends, possibly empty. Its duration and reward are the sums over its moves.
+
+\begin{lemma}\label{lem:gaps}
+\begin{enumerate}
+\item A path from $P$ to $Q$ with $K$ steps gives a gap path with $K$ moves from the gaps of $P$ to the gaps of $Q$, of duration one, whose reward is the payoff of the path. Conversely, a gap path from $0$ with $K$ moves and duration one comes in this way from a strategy.
+\item A gap path from $0$ with $K$ moves, duration $T>0$ and reward $R$ gives a strategy with $K$ steps and payoff $R/T$.
+\item Every gap path from $0$ of duration $T$ and reward $R$ satisfies $R\le U^*T$.
+\end{enumerate}
+\end{lemma}
+
+\begin{proof}
+A step $(\alpha,t,j)$ corresponds to the amounts $s_a=t\alpha_a$. Since $j$ is a best action at both ends, the gaps change by $\sum_as_av_a^j$. Conversely, amounts $s$ with sum $t>0$ give $\alpha_a=s_a/t$, and for $t=0$ we can take any $\alpha$. Given $P$ with the gaps $x$, put $Q=P+t\,u_L(\alpha)$. Since $x_j=0$, we have $Q_j-Q_k=x_k+\sum_as_a(v_a^j)_k\ge0$ for all $k$, so $j$ is a best action at $Q$, and the end of the move is the vector of the gaps of $Q$. This proves (i). If we multiply all amounts and gaps by $1/T$, we get (ii), and (iii) follows. If $T=0$, then all amounts are $0$ and $R=0$.
+\end{proof}
+
+The set of the payoffs of all strategies is not empty and is bounded above by the largest entry of $u_O$, so $U^*$ is a real number.
+
+\section{Approximation}\label{sec:approx}
+
+In this section $\norm x$ is the maximum norm on $\R^N$. We first define the finite objects that prove upper bounds for $U^*$. Then we show that they are correct, that they can be recognized, and that there are enough of them.
+
+\subsection{Problems and certificates}
+In the induction we remove one coordinate after the other. So we need a slightly more general setting, in which some gaps are fixed at $0$, some are nonnegative, and the others are arbitrary real numbers.
+
+\begin{definition}
+A \emph{problem} consists of disjoint sets $Z,F\subseteq\{1,\dots,N\}$ with $F\ne\emptyset$, vectors $v_a^j\in\R^N$ and costs $c_a^j\in\R$ for $a=1,\dots,m$ and $j\in F$, such that $v_a^j$ has coordinate $0$ at $j$ and at every $k\in Z$. Its \emph{domain} is
+\[
+X=\{x\in\R^N:x_k=0\text{ for }k\in Z,\ x_k\ge0\text{ for }k\in F,\ x_j=0\text{ for some }j\in F\}.
+\]
+A function $g$ on $X$ \emph{solves} the problem if
+\begin{equation}\label{eq:solves}
+g(y)-g(x)\le\sum_as_ac_a^j
+\end{equation}
+for all $j\in F$, all $x\in X$ with $x_j=0$ and all amounts $s_a\ge0$ such that $y=x+\sum_as_av_a^j$ lies in $X$.
+\end{definition}
+
+The \emph{problem of a game at price $q$} has $Z=\emptyset$, $F=\{1,\dots,N\}$, the vectors $v_a^j$ of Section~\ref{sec:gaps} and the costs $c_a^j=q-u_O(a,j)$. The right-hand side of \eqref{eq:solves} is then $q$ times the duration of a move minus its reward.
+
+\begin{lemma}\label{lem:price}
+Let $g$ solve the problem of a game at price $q$. Let $g(0)=0$ and $g(x)\ge-\theta\norm x$ on $X$ for some $\theta\ge0$, and let $C\ge\norm{v_a^j}$ for all $a$ and $j$. Then $U^*\le q+\theta C$.
+\end{lemma}
+
+\begin{proof}
+Consider a gap path from $0$ to $x$ of duration one and reward $R$. The sum of \eqref{eq:solves} over its moves is $g(x)\le q-R$. Also $\norm x\le C$. So $R\le q+\theta C$.
+\end{proof}
+
+The functions $g$ that we use are built from linear functions in finitely many coordinate systems.
+
+\begin{definition}
+A \emph{chart} consists of an index $i\in\{1,\dots,N\}$, a sign $\sigma\in\{1,-1\}$, a vector $r\in\Q^N$ with $r_i=\sigma$, and rational numbers $b$, $R>0$, $\tau\ge0$ and $A\ge0$. We write
+\[
+\lambda(x)=\sigma x_i,\qquad Px=x-\lambda(x)r .
+\]
+So $x=\lambda(x)r+Px$, and $Px$ has coordinate $0$ at $i$. A \emph{tree} $T$ is a finite list of pairs $(\ell,T_\ell)$ of a chart $\ell$ and a tree $T_\ell$; the list may be empty. The function $g_T\colon\R^N\to\R$ is $0$ if the list is empty, and otherwise the minimum of the functions
+\[
+G_\ell(x)=\lambda_\ell(x)b_\ell+g_{T_\ell}(P_\ell x)+\tau_\ell\norm{P_\ell x}+A_\ell\max\bigl(0,\norm{P_\ell x}-R_\ell\lambda_\ell(x)\bigr)
+\]
+over the charts $\ell$ in the list.
+\end{definition}
+
+A chart describes a neighbourhood of the ray through $r$, namely the cone $\norm{Px}<R\lambda(x)$. In this cone the last term of $G_\ell$ vanishes. The number $b$ is the value of $G_\ell$ at $r$, and $T_\ell$ describes the behaviour across it. At each point with $\norm{Px}>R\lambda(x)$ the last term is as large as we like if $A$ is large enough. The functions $g_T$ are Lipschitz and positively homogeneous, and they are rational at rational points.
+
+A chart \emph{fits} a problem if $i\notin Z$, $r_k=0$ for $k\in Z$, and for every $j\in F$ either $r_j=0$ or $r_j\ge R$. If $F'=\{j\in F:r_j=0\}$ is not empty, then its \emph{reduced problems} are those with the sets $Z'=Z\cup\{i\}$ and $F'$, the vectors $Pv_a^j$, and any costs $d_a^j$ with
+\begin{equation}\label{eq:reduced}
+d_a^j+\lambda(v_a^j)\,b+\tau\norm{Pv_a^j}\le c_a^j\qquad(j\in F').
+\end{equation}
+
+\begin{definition}\label{def:cert}
+Let a problem with rational vectors and costs be given. A tree $T$ \emph{certifies} it in the following two cases.
+\begin{enumerate}
+\item The list of $T$ is empty, $F$ has only one element $j$, all other indices are in $Z$, and $c_a^j\ge0$ for all $a$.
+\item The list of $T$ is not empty, and for every $j\in F$ there is a $k\ne j$ with $k\notin Z$. Every chart $\ell$ of the list fits the problem, its set $F'$ is not empty, and $T_\ell$ certifies one of the reduced problems of $\ell$ with rational costs. For every $x\in X$ with $\norm x=1$ and every $\ell$ we have
+\begin{equation}\label{eq:min}
+\norm{P_\ell x}<R_\ell\lambda_\ell(x)\qquad\text{or}\qquad G_k(x)<G_\ell(x)\text{ for some chart }k\text{ of the list.}
+\end{equation}
+\end{enumerate}
+\end{definition}
+
+Condition \eqref{eq:min} says that a chart can give the minimum only inside its own cone. In case (i) the domain is $\{0\}$.
+
+\subsection{Certificates are correct}
+
+\begin{lemma}\label{lem:sound}
+If a tree $T$ certifies a problem, then $g_T$ solves it.
+\end{lemma}
+
+\begin{proof}
+We use induction on $T$. In case (i) of Definition~\ref{def:cert} we have $x=y=0$ in \eqref{eq:solves}, and the right-hand side is nonnegative. In case (ii) write $g=g_T$. By homogeneity \eqref{eq:min} holds for all $x\in X\setminus\{0\}$.
+
+\emph{Short moves.} Let $j\in F$ and $x\in X\setminus\{0\}$ with $x_j=0$, let $v=\sum_as_av_a^j$ with $s_a\ge0$, and suppose that $x+hv\in X$ for all small $h>0$. Choose a chart $\ell$ with $g(x)=G_\ell(x)$. By \eqref{eq:min}, $\norm{P_\ell x}<R_\ell\lambda_\ell(x)$, and this remains true at $x+hv$ for small $h$. If $r_j$ were not $0$, then $r_j\ge R_\ell$ would give $x_j=\lambda_\ell(x)r_j+(P_\ell x)_j>0$. So $j\in F'$. The map $P_\ell$ does not change the coordinates in $F'$. Therefore $P_\ell x$ and $P_\ell(x+hv)$ lie in the domain of the reduced problem. By the induction hypothesis and \eqref{eq:reduced},
+\[
+g(x+hv)-g(x)\le G_\ell(x+hv)-G_\ell(x)\le h\Bigl(\lambda_\ell(v)b_\ell+\sum_as_ad_a^j+\tau_\ell\norm{P_\ell v}\Bigr)\le h\sum_as_ac_a^j .
+\]
+
+\emph{All moves.} Let $x$ and $y=x+v$ be as in \eqref{eq:solves}. Since $y_j=0$ as well, the segment from $x$ to $y$ lies in $X$. If it does not contain $0$, consider the set of all $h\in[0,1]$ with $g(x+hv)-g(x)\le h\sum_as_ac_a^j$. It is closed and contains $0$. If $[0,h]$ with $h<1$ is contained in it, then by the first part so is a slightly larger interval. So it is $[0,1]$. If the segment contains $0$, and $x$ and $y$ are not both $0$, we apply this to the segments from $x$ to $x/2$ and from $y/2$ to $y$, as far as they are not trivial, and use homogeneity and $g(0)=0$. Finally, let $x=y=0$. By the assumption in (ii) there is a $k\ne j$ with $k\notin Z$. The standard basis vector $e_k$ of $\R^N$ is in $X$, and the same amounts lead from $e_k$ to $e_k$. This case has been treated, and it gives $0\le\sum_as_ac_a^j$.
+\end{proof}
+
+\subsection{Certificates can be recognized}
+
+If the rational costs of the reduced problems are given, then all parts of Definition~\ref{def:cert} can be checked by rational arithmetic, except that \eqref{eq:min} is about infinitely many $x$. To replace them by a finite grid we need Lipschitz constants. They can be computed from the tree. The constant of the empty tree is $0$. If $g_{T_\ell}$ has the constant $\Lambda'$ and $D=1+\norm{r_\ell}$, then the functions $\norm{P_\ell x}-R_\ell\lambda_\ell(x)$ and $G_\ell$ have the Lipschitz constants
+\[
+D+R_\ell\qquad\text{and}\qquad \abs{b_\ell}+(\Lambda'+\tau_\ell)D+A_\ell(D+R_\ell).
+\]
+We take the largest of all these numbers over the charts of the list as the constant $\Lambda$ of the tree.
+
+\begin{lemma}\label{lem:grid}
+Condition \eqref{eq:min} holds for all $x\in X$ with $\norm x=1$ and all $\ell$ if and only if there is an integer $K\ge1$ such that
+\begin{equation}\label{eq:grid}
+\norm{P_\ell x}+\frac{2\Lambda}K<R_\ell\lambda_\ell(x)\qquad\text{or}\qquad G_k(x)+\frac{2\Lambda}K<G_\ell(x)\text{ for some }k
+\end{equation}
+for all $x\in X\cap\frac1K\Z^N$ with $\norm x=1$ and all $\ell$. Similarly, for a rational $\theta\ge0$ we have $g_T(x)>-\theta\norm x$ for all $x\in X\setminus\{0\}$ if and only if there is an integer $K\ge1$ such that $g_T(x)+\theta>\Lambda/K$ for all $x\in X\cap\frac1K\Z^N$ with $\norm x=1$.
+\end{lemma}
+
+\begin{proof}
+Let $x\in X$ with $\norm x=1$. Round its coordinates towards $0$ to multiples of $\frac1K$. Nonnegative coordinates remain nonnegative, and the coordinates $0$ and $\pm1$ do not change. So the result is a point of the grid that lies in $X$, has norm $1$, and is at a distance of at most $\frac1K$ from $x$. The difference of the two sides of each inequality has the Lipschitz constant $2\Lambda$, or $\Lambda$ for the last one. So the conditions on the grid are sufficient. For the converse, there is nothing to show if the list of charts is empty. Otherwise, if \eqref{eq:min} holds, then the continuous function
+\[
+\min_\ell\max\Bigl(R_\ell\lambda_\ell(x)-\norm{P_\ell x},\ \max_k\bigl(G_\ell(x)-G_k(x)\bigr)\Bigr)
+\]
+is positive on the compact set of all $x\in X$ with $\norm x=1$. If this set is empty, there is nothing to show. Otherwise the function has a positive minimum, and \eqref{eq:grid} holds for every $K$ for which $2\Lambda/K$ is smaller. The second equivalence follows in the same way.
+\end{proof}
+
+\subsection{Certificates exist}
+
+This is the main step.
+
+\begin{lemma}\label{lem:exists}
+Consider a problem with rational vectors $v_a^j$ and real costs $c_a^j$. Let $f\colon X\to\R$ be Lipschitz, positively homogeneous, and a solution of the problem. Let $\eta>0$, and let $\hat c_a^j\ge c_a^j+\eta$ be rational numbers. Then some tree $T$ certifies the problem with the costs $\hat c_a^j$ instead of $c_a^j$ and satisfies
+\[
+f(x)-\eta\norm x\le g_T(x)\le f(x)\qquad(x\in X).
+\]
+\end{lemma}
+
+\begin{proof}
+We use induction on the number of indices outside $Z$. If $X=\{0\}$, then the empty tree works. Indeed, $v_a^j=0$, so \eqref{eq:solves} at $0$ gives $c_a^j\ge0$, and $f(0)=0$ by homogeneity.
+
+Otherwise let $L$ be a Lipschitz constant of $f$ and let $C\ge1$ be a bound for all $\norm{v_a^j}$. Fix a point $p\in X$ with $\norm p=1$. We construct a chart near $p$. Choose $i$ and $\sigma=\pm1$ with $p_i=\sigma$, and put
+\[
+\lambda(x)=\sigma x_i,\qquad F'=\{j\in F:p_j=0\}\ne\emptyset .
+\]
+Let $X'$ be the domain for the sets $Z\cup\{i\}$ and $F'$. If $z\in X'$, then $p+hz\in X$ for all small $h>0$, because the coordinates of $p$ in $F\setminus F'$ are positive.
+
+\emph{Removing one dimension.} For $z\in X'$ let
+\[
+\Phi_h(z)=\frac{f(p+hz)-f(p)}h,\qquad W(z)=\limsup_{h\to0,\,h>0}\Phi_h(z).
+\]
+The function $W$ is Lipschitz with the constant $L$, and it is positively homogeneous because $\Phi_h(tz)=t\,\Phi_{ht}(z)$ for $t>0$. We need two properties.
+
+(a) \emph{Let $z,z'\in X'$ and $j\in F'$ with $z_j=0$, let $u=\sum_as_av_a^j$ with $s_a\ge0$, and let $z'-z=u-\lambda(u)p$. Then}
+\[
+W(z')-W(z)\le\sum_as_ac_a^j-\lambda(u)f(p).
+\]
+Put $t=\lambda(u)$. For small $h>0$ the points $(1-ht)p+hz$ and $p+hz'$ are in $X$, their coordinate $j$ is $0$, and their difference is $hu$. Since $f$ solves the problem and is homogeneous,
+\[
+\Phi_h(z')\le\Phi_{h/(1-ht)}(z)+\sum_as_ac_a^j-t f(p),
+\]
+and we take the upper limit.
+
+(b) \emph{For every $\delta>0$ there is an $R>0$ such that $f(p+z)\le f(p)+W(z)+\delta\norm z$ for all $z\in X'$ with $\norm z\le R$.} Let $S'$ be the set of all $z\in X'$ with $\norm z=1$. If $h>0$ is at most every positive $p_j$ with $j\in F$, then $\Phi_h$ is defined on $S'$, and it has the Lipschitz constant $L$. Take a finite subset of $S'$ such that every point of $S'$ is within $\frac\delta{3(L+1)}$ of it. For all small $h$ we have $\Phi_h\le W+\frac\delta3$ on the finite subset, and hence $\Phi_h\le W+\delta$ on $S'$. For $z\ne0$ apply this to $z/\norm z$ with $h=\norm z$, and use that $W$ is homogeneous.
+
+\emph{The chart.} Choose a rational $\delta>0$ with $(11C+1)\delta\le\eta$. Choose a rational $R\le1$ as in (b), such that also $R\le p_j/2$ for $j\in F\setminus F'$. Put $\gamma=\delta R/4$. Choose a rational $b$ with
+\[
+f(p)-2\gamma<b<f(p)-\gamma ,
+\]
+and a rational vector $r$ near $p$, with $r_i=\sigma$, with $r_k=0$ whenever $p_k=0$, and with
+\[
+(L+3\delta)\norm{p-r}<\gamma,\qquad\norm{p-r}\le1 .
+\]
+Let $\tau=3\delta$ and $Px=x-\lambda(x)r$. Since $\norm{p-r}<\gamma/(3\delta)=R/12$, we have $r_j\ge2R-R/12>R$ for $j\in F\setminus F'$. So the chart fits the problem, with the set $F'$ from above.
+
+We show that $W$ solves the problem with the sets $Z\cup\{i\}$ and $F'$, the vectors $Pv_a^j$ and the costs
+\[
+c_a^j-\lambda(v_a^j)f(p)+L\norm{v_a^j}\norm{p-r}.
+\]
+Let $z,z'\in X'$ and $j\in F'$ with $z_j=0$, and let $z'-z=Pu$ with $u=\sum_as_av_a^j$ and $s_a\ge0$. Then $z''=z'-\lambda(u)(p-r)$ is in $X'$, since $p-r$ has coordinate $0$ at $i$, in $Z$ and in $F'$. Also $z''-z=u-\lambda(u)p$. So (a) applies to $z$ and $z''$, and $W(z')-W(z'')\le L\abs{\lambda(u)}\norm{p-r}$.
+
+We have $\norm r\le2$ and hence $\norm{Pv_a^j}\le3C$. So for $v=v_a^j$
+\[
+\abs{\lambda(v)(b-f(p))}+3\delta\norm{Pv}+L\norm v\norm{p-r}\le\tfrac12C\delta+9C\delta+\tfrac14C\delta<\eta-\delta .
+\]
+Therefore there are rational numbers $d_a^j$ that exceed the displayed costs by at least $\delta$ and satisfy \eqref{eq:reduced} for the costs $\hat c_a^j$. By the induction hypothesis there is a tree $T'$ that certifies the reduced problem with the costs $d_a^j$, with
+\[
+W(z)-\delta\norm z\le g_{T'}(z)\le W(z)\qquad(z\in X').
+\]
+Let $G_p$ be the function of the chart with this tree, where the number $A$ remains to be chosen. We compare it with $f$.
+
+\emph{Inside the cone.} Let $x\in X\setminus\{0\}$ and $z=Px$ with $\norm z\le R\lambda$, where $\lambda=\lambda(x)$. Then $\lambda>0$. For $j\in F\setminus F'$ we have $x_j\ge\lambda(r_j-R)>0$. Hence some coordinate of $x$ in $F'$ is $0$, and $z\in X'$. Since $x=\lambda r+z$, by (b)
+\begin{align*}
+f(x)&\le f(\lambda p+z)+L\lambda\norm{p-r}\le\lambda f(p)+W(z)+\delta\norm z+L\lambda\norm{p-r},\\
+G_p(x)-f(x)&\ge\lambda\bigl(b-f(p)-L\norm{p-r}\bigr)+\delta\norm z\ge-3\gamma\lambda+\delta\norm z .
+\end{align*}
+Since $3\gamma\le\eta$ and $\lambda\le\norm x$, this gives $G_p(x)\ge f(x)-\eta\norm x$. If $\norm z=R\lambda$, then the right-hand side is $\gamma\lambda$, and so $G_p(x)>f(x)$.
+
+\emph{Outside the cone.} Consider the compact set of all $x\in X$ with $\norm x=1$ and $\norm{Px}\ge R\lambda(x)$. The function $G_p-f$ without the term with $A$ is continuous there. It is positive where $\norm{Px}=R\lambda(x)$, as we have just seen. So it is positive in a neighbourhood of this part, and elsewhere $\norm{Px}-R\lambda(x)$ is bounded from below by a positive number. Hence for a large integer $A$ we have $G_p(x)>f(x)$ on the whole set, and by homogeneity for all $x\in X\setminus\{0\}$ with $\norm{Px}\ge R\lambda(x)$.
+
+\emph{At $p$.} We have $Pp=p-r\in X'$ and $\norm{p-r}<R$. So $G_p(p)\le b+(L+3\delta)\norm{p-r}<f(p)$.
+
+\emph{The tree.} The sets $\{x:G_p(x)<f(x)\}$ are open in $X$ and contain $p$. Finitely many of them cover the compact set of all $x\in X$ with $\norm x=1$. Let $T$ be the list of the corresponding charts and trees. If $\norm{P_\ell x}\ge R_\ell\lambda_\ell(x)$ for a chart $\ell$ and some $x\in X\setminus\{0\}$, then $G_\ell(x)>f(x)>G_k(x)$ for some $k$. This is \eqref{eq:min}. Hence $T$ certifies the problem with the costs $\hat c_a^j$. For the same reason $f(x)-\eta\norm x\le g_T(x)\le f(x)$.
+\end{proof}
+
+\subsection{The algorithm}
+
+\begin{proposition}\label{prop:upper}
+Let a rational game be given for which the learner's payoffs generate every state up to a constant. Let $q>U^*$ and $\theta>0$ be rational. Then some tree $T$ certifies the problem of the game at price $q$ and satisfies $g_T(x)>-\theta\norm x$ for all $x\in X\setminus\{0\}$.
+\end{proposition}
+
+\begin{proof}
+For $x\in X$ let $f(x)$ be the infimum of $U^*t-R$ over all gap paths from $0$ to $x$, where $t$ is the duration and $R$ the reward of the path. We call $U^*t-R$ the cost of the path. We show that $f$ is a nonnegative solution of the problem of the game at price $U^*$, and that it is positively homogeneous and Lipschitz.
+
+Let $j\ne k$. We apply the assumption to the states $e_k$ and $-e_k$. It gives amounts $s_a\ge0$ with $\sum_as_av_a^j=-e_k$, and others with $\sum_as_av_a^j=e_k$. We fix such amounts for all pairs $j\ne k$. By combining them we can write every $z\in\R^N$ with $z_j=0$ as $\sum_as_av_a^j$, with a cost $\sum_as_a(U^*-u_O(a,j))$ of at most $D\norm z$, where $D$ is a constant. So every $x\in X$ is the end of a gap path from $0$ with one move. By Lemma~\ref{lem:gaps}(iii) the cost of a gap path from $0$ is nonnegative. Hence $f$ is finite and nonnegative. If we add a move to a path, we see that $f$ solves the problem. If we scale paths, we see that $f$ is positively homogeneous, with $f(0)=0$ because of the empty path. If $x$ and $y$ in $X$ have a common coordinate $j$ with $x_j=y_j=0$, then $\abs{f(x)-f(y)}\le D\norm{x-y}$. In general let $x_i=0$ and $y_j=0$. The coordinatewise minimum of $x$ and $y$ has both coordinates $0$, and its distance from $x$ and from $y$ is at most $\norm{x-y}$. So $f$ has the Lipschitz constant $2D$.
+
+Now apply Lemma~\ref{lem:exists} with $\eta=\min(\theta/2,q-U^*)$ and $\hat c_a^j=q-u_O(a,j)$.
+\end{proof}
+
+\begin{proposition}\label{prop:lower}
+Let a rational game be given, and let $p<U^*$ be a real number. There is a gap path from $0$ of duration one with rational amounts and reward greater than $p$.
+\end{proposition}
+
+\begin{proof}
+Take any gap path from $0$ of duration one with reward greater than $p$, and let $s_1,\dots,s_d$ be all its amounts. For the given sequence of regions, the conditions on the amounts are finitely many linear equations and weak inequalities with rational coefficients, and $s_1+\dots+s_d=1$. Choose a basis of the $\Q$-linear span of $1,s_1,\dots,s_d$ in $\R$ that contains $1$. If we approximate the other basis elements by rational numbers, we get $\Q$-linear maps $\varphi$ from this span to $\Q$ with $\varphi(1)=1$ for which the numbers $\varphi(s_i)$ are as close to $s_i$ as we like. They satisfy all rational linear equations that hold for the $s_i$. In particular this is true of those inequalities that are equalities for the $s_i$. The other inequalities are strict for the $s_i$. So they remain true if the approximation is close enough, and the reward remains greater than $p$.
+\end{proof}
+
+\begin{proof}[Proof of Theorem~\ref{thm:approx}]
+The algorithm lists all finite codes of the following data: a rational number $q$, rational numbers $\theta\ge0$ and $C\ge0$, a tree $T$ with rational costs for all reduced problems that occur, an integer $K\ge1$ for each grid test, and a gap path from $0$ of duration one with rational amounts. For each of them it checks by rational arithmetic, where $\rho$ is the reward of the gap path,
+\begin{enumerate}
+\item that $\abs{u_L(a,j)-u_L(a,k)}\le C$ for all $a$, $j$ and $k$;
+\item that $T$ certifies the problem of the game at price $q$, with the grid test \eqref{eq:grid} in place of \eqref{eq:min} at each node;
+\item that $g_T(x)+\theta>\Lambda/K$ for all $x\in X\cap\frac1K\Z^N$ with $\norm x=1$, where $\Lambda$ is the constant of $T$;
+\item that $q+\theta C-\rho\le\frac1{n+1}$.
+\end{enumerate}
+It returns $\rho$ for the first data that pass these tests.
+
+Suppose that some data pass. By (ii), Lemma~\ref{lem:grid} and Lemma~\ref{lem:sound}, $g_T$ solves the problem of the game at price $q$. By (iii) it is at least $-\theta\norm x$. So Lemmas~\ref{lem:gaps} and~\ref{lem:price} and (iv) give
+\[
+\rho\le U^*\le q+\theta C\le\rho+\frac1{n+1}.
+\]
+Now suppose that the learner's payoffs generate every state up to a constant, and let $\eps=\frac1{3(n+1)}$. Choose a rational $C>0$ as in (i), put $\theta=\eps/C$, and choose a rational $q$ with $U^*<q<U^*+\eps$. Proposition~\ref{prop:upper} and Lemma~\ref{lem:grid} give a tree and grids that pass (ii) and (iii). Proposition~\ref{prop:lower} gives a gap path with $\rho>U^*-\eps$. Then (iv) holds as well. So the algorithm halts.
+\end{proof}
+
+The proof shows more than the theorem states. The number that the algorithm returns is the payoff of a strategy, which the algorithm has found. And whenever it halts, also for a game that does not satisfy the assumption, its answer is correct.
+
+\section{No algorithm decides whether steering helps}\label{sec:undecidable}
+
+In this section $\abs x$ is the sum of the absolute values of the coordinates of $x$, and $\sm(x)$ is the sum of the coordinates. We call $\sm(x)$ the \emph{mass} of $x$ if $x\ge0$. A matrix is \emph{stochastic} if its entries are nonnegative and its columns have sum $1$. Then it preserves $\sm$ and does not increase $\abs{\,\cdot\,}$. We write $\none$ for the answer ``the stack is empty''.
+
+We first describe a class of games in which mass is moved along the edges of a graph. Then we choose the graph so that the mass follows the computation of a machine.
+
+\subsection{Networks}\label{sec:networks}
+
+A \emph{network} consists of the following data; all numbers are rational.
+\begin{itemize}[leftmargin=1.6em]
+\item A finite directed graph with the set $\cV$ of vertices and the set $\cE$ of edges, where an edge $e$ is determined by its source $\src(e)$ and its target $\tgt(e)$. There are two special vertices, the \emph{source} $s$ and the \emph{terminal} $t\ne s$. For $v\in\cV$ let $J_v$ be the set of the targets of the edges from $v$.
+\item A finite nonempty set $D$, and stochastic $D\times D$ matrices $r_e,q_e,R_e$ for each $e\in\cE$ and $D_v$ for each $v\in\cV$, with
+\begin{equation}\label{eq:N1}
+D_v\,r_e=R_e\,q_e\qquad\text{for every edge $e$ from $v$.}
+\end{equation}
+\item A standard basis vector $\mathbf u$ of $\R^D$ with $D_sx=\sm(x)D_s\mathbf u$ for all $x\in\R^D$.
+\item Constants $\Lambda\ge1$ and $0<\kappa\le1$.
+\item A set $\cT$ of pairs $(v,y)$ with $v\in\cV$, $y\in\R^D$, $y\ge0$ and $\sm(y)=1$, called the \emph{track}, with $(s,\mathbf u)\in\cT$.
+\end{itemize}
+The graph must satisfy
+\begin{gather}
+\text{if }w\in J_v,\text{ then }J_w\cap(\{v\}\cup J_v)=\emptyset;\label{eq:N2}\\
+J_t=\emptyset;\quad s\notin J_v\text{ for all }v;\quad t\notin J_s;\quad\text{if }t\in J_v,\text{ then }J_v=\{t\}.\label{eq:N3}
+\end{gather}
+For every $(v,y)\in\cT$ with $v\ne t$ there must be an edge $e$ from $v$ to a vertex $w$ and a pair $(w,y')\in\cT$ such that for all $z\in\R^D$ with $z\ge0$ and all $\mu\ge0$
+\begin{gather}
+\abs{D_wz-\mu D_wy'}\le\Lambda\,\abs{R_ez-\mu D_vy},\label{eq:N4}\\
+\abs{R_{e'}z-\mu D_vy}\ge\kappa\mu\qquad\text{for every other edge $e'$ from $v$.}\label{eq:N5}
+\end{gather}
+
+Here is what this means. At each vertex $v$ there is a vector $X_v\in\R^D$ with $X_v\ge0$, a \emph{block}. To use the edge $e$ from $v$ to $w$ with the vector $z\ge0$ means to remove $r_ez$ from the block of $v$ and to add a fixed multiple of $q_ez$ to the block of $w$. The matrices $D_v$ and $R_e$ decode the blocks. By \eqref{eq:N1} what is removed at $v$, decoded with $D_v$, agrees up to the factor with what is added at $w$, decoded with $R_e$. The matrix $D_w$ serves to describe the next configuration. The track contains the vectors that occur if the program is followed correctly. By \eqref{eq:N4} and \eqref{eq:N5}, an edge from $v$ that agrees with the decoded vector $\mu D_vy$ up to an error less than $\kappa\mu$ is the correct edge, and what it adds at $w$, decoded with $D_w$, is approximately the correct next decoded vector, up to the factor.
+
+By \eqref{eq:N2} no edge has the same source and target. Put
+\[
+\rho=\frac1{2\Lambda},\qquad K=6\Lambda+2,\qquad M=5\Bigl(1+\frac1\kappa\Bigr)+2 .
+\]
+
+\emph{The game of a network.} We describe states by gaps. The learner actions are the pairs $(v,l)$ with $v\in\cV$ and $l\in D$, and the \emph{guards}: one guard for each edge $e$, whose gap we call $Y_e$, and one further guard, whose gap we call $Y_0$. Let $N$ be the number of learner actions, and let $H=2N(M+1)$. The gaps of the actions $(v,l)$ form the block $X_v$. For a family $X=(X_v)$ of vectors in $\R^D$ let
+\[
+g_e(X)=\sum_{u\ne\src(e),\tgt(e)}\sm(X_u),\qquad g_0(X)=\sum_{u\ne s}\sm(X_u).
+\]
+For an optimizer action $a$ let $d^a\in\R^N$ be the vector $-u_L(a,\cdot)$. There are three kinds of optimizer actions.
+\begin{itemize}[leftmargin=1.6em]
+\item For $e\in\cE$ and $l\in D$ the \emph{transfer} $(e,l)$. Here $d^a$ is minus the column $l$ of $r_e$ on the block of $\src(e)$, $\rho$ times the column $l$ of $q_e$ on the block of $\tgt(e)$, and $0$ on all other blocks. On the guards it has the values $g_{e'}$ and $g_0$ of this family of blocks. Its \emph{region} is the guard of $e$. There the optimizer earns $\rho$ if $\tgt(e)=t$, and $0$ otherwise.
+\item The \emph{injection}. Here $d^a$ is $\mathbf u$ on the block of $s$ and $0$ on all other blocks, and it has the values of $g_{e'}$ and $g_0$ of this family on the guards. Its region is the guard with the gap $Y_0$. There the optimizer earns $0$.
+\item Two \emph{corrections} for each learner action $k$, with $d^a=e_k$ and $d^a=-e_k$. They have no region, so they earn $-H$ everywhere.
+\end{itemize}
+Outside its region every other action earns $-H$ too.
+
+All entries of $d^a$ are in $[-1,1]$. If an action has a region $j$, then $d^a_j=0$, and so its vector $v_a^j$ from Section~\ref{sec:gaps} is $d^a$ itself. Because of the corrections, the nonnegative combinations of the learner's payoff vectors generate $\R^N$. This implies that no learner action $j$ is weakly dominated. Indeed, if a mixture $\beta$ of the other learner actions did at least as well as $j$ against every optimizer action, then $P_j\le\sum_k\beta_kP_k$ would hold for all nonnegative combinations $P$ of the payoff vectors, but it does not hold for $P=e_j$.
+
+\subsection{Errors}
+
+We consider gap paths from the origin, of any duration. In a move, we call an action \emph{intended} if it is used in its own region. For a move in region $j$ with the amounts $s_a$ let $\eps=\sum s_a\abs{v_a^j}$, where the sum is over the actions that are not intended. Let $E$ be the sum of these numbers $\eps$ over all moves up to a given state. We call $E$ the \emph{error}. Let $Z=\sm(X_t)$ be the mass that has arrived at the terminal.
+
+\begin{lemma}\label{lem:account}
+\begin{enumerate}
+\item A move with the error $\eps$ changes the gaps by $\Delta+\eta$ with $\abs\eta\le\eps$. In the region of the guard of $e$, $\Delta$ is a nonnegative combination of the vectors $d^a$ of the transfers along $e$. In the region of the guard with the gap $Y_0$, it is a nonnegative multiple of the injection. In all other regions it is $0$.
+\item At every state $\abs{Y_e-g_e(X)}\le E$ for all $e\in\cE$, and $\abs{Y_0-g_0(X)}\le E$.
+\item If a move in the region of the guard of $e$ starts at a state with error $E$, then $g_e(X)\le E$ there. If it is in the region of the guard with the gap $Y_0$, then $g_0(X)\le E$ there.
+\item The reward of a gap path that ends with error $E$ is at most $Z-ME$.
+\end{enumerate}
+\end{lemma}
+
+\begin{proof}
+Part (i) holds by definition. The number $Y_e-g_e(X)$ is a linear function of the gaps with coefficients $0$ and $\pm1$. It is $0$ at the origin and on the vectors $d^a$ of transfers and of the injection. This and the same argument for $Y_0$ prove (ii). In (iii) the gap of the guard is $0$ at the start of the move. For (iv) let $v=v_a^j$ belong to an action that is not intended. Then $\abs v\le2N$, and the sum of the entries of $v$ in the block of $t$ is at least $-\abs v$. So this sum minus $M\abs v$ is at least $-(M+1)2N=-H$, which is the reward per unit. An intended action earns exactly the change of $Z$ that it causes, because no edge starts at $t$, and $s\ne t$. Take the sum over all moves.
+\end{proof}
+
+\subsection{The invariant}
+For $v\ne t$ let
+\[
+W_v=D_vX_v+\frac1\rho\sum_{e\text{ from }v}R_eX_{\tgt(e)},\qquad O_v=\sum_{u\notin\{v\}\cup J_v}\sm(X_u),\qquad S=\sum_{u\in\cV}\sm(X_u).
+\]
+The vector $W_v$ combines what is left at $v$ and what has arrived at the targets of the edges from $v$. If the targets were empty at first and since then there have only been transfers along edges from $v$, used in their own regions, then $W_v$ is the original decoded content of the block of $v$. The number $O_v$ is the mass at all other places.
+
+\begin{lemma}\label{lem:changes}
+Let $v\ne t$, $c\in\R^D$, $\mu\in\R$ and $\Phi=\abs{W_v-\mu c}+O_v$. In (i) and (ii) a transfer means the change of the blocks by a nonnegative multiple of its vector $d^a$, without the error $\eta$ of Lemma~\ref{lem:account}. The blocks may have negative entries before $\eta$ is added.
+\begin{enumerate}
+\item Transfers along edges from $v$ change neither $W_v$ nor $O_v$.
+\item Transfers along an edge whose source is not in $\{v\}\cup J_v$ increase neither $\Phi$ nor $O_v$.
+\item A change of the gaps by $\eta$ changes $\Phi$ by at most $\abs\eta/\rho$, and $O_v$ and $S$ by at most $\abs\eta$.
+\end{enumerate}
+\end{lemma}
+
+\begin{proof}
+A transfer along $e$ from $v$ changes $W_v$ by a multiple of a column of $-D_vr_e+\frac1\rho R_e\,\rho q_e$, which is $0$ by \eqref{eq:N1}. Neither end of $e$ counts in $O_v$. This proves (i). A coordinate in the block of $v$ enters $W_v$ with a column of $D_v$. A coordinate in the block of some $w\in J_v$ enters it with $\frac1\rho$ times a column of $R_e$, where $e$ is the edge from $v$ to $w$. All other coordinates of blocks enter only $O_v$, with the coefficient $1$. Since $\frac1\rho\ge1$, this proves (iii). In (ii) let the transfers remove the mass $\mu'$ at the source. Then $O_v$ falls by $\mu'$ there. The mass $\rho\mu'$ arrives at the target. By (iii) it raises $\Phi$ by at most $\mu'$, and it raises $O_v$ by at most $\rho\mu'\le\mu'$.
+\end{proof}
+
+Call a state with error $E$ \emph{small} if $S\le ME$. For $(v,y)\in\cT$ with $v\ne t$ call it \emph{on track at $(v,y)$} if there is a $\mu\ge0$ with
+\[
+O_v\le E\qquad\text{and}\qquad\abs{W_v-\mu D_vy}+O_v\le KE .
+\]
+
+\begin{lemma}\label{lem:advance}
+Let a state with error $E$ be on track at $(v,y)$, let $w\in J_v$, and let $g_f(X)\le E$ for some edge $f$ from $w$. Then the state is small, or it is on track at some $(w,y')\in\cT$ with $w\ne t$.
+\end{lemma}
+
+\begin{proof}
+Since $J_t=\emptyset$, we have $w\ne t$. By \eqref{eq:N2} the set $J_w$ is disjoint from $\{v\}\cup J_v$. So the blocks of $v$ and of all $u\in J_v\setminus\{w\}$ count in $g_f$, and
+\[
+\sm(X_v)+\sum_{u\in J_v\setminus\{w\}}\sm(X_u)\le E .
+\]
+Also $\sum_{u\in J_w}\sm(X_u)\le O_v\le E$, and $O_w\le g_f(X)\le E$ because $\tgt(f)\in J_w$. Let $e$ be the edge from $v$ to $w$, and let $\mu$ be as in the definition of ``on track''. From the definition of $W_v$ we get
+\begin{equation}\label{eq:close}
+\abs{R_eX_w-\rho\mu D_vy}\le\rho KE+\rho\,\sm(X_v)+\sum_{u\in J_v\setminus\{w\}}\sm(X_u)\le(\rho K+1)E\le5E,
+\end{equation}
+since $\rho K=3+\frac1\Lambda\le4$. Let $e_0$ and $(w_0,y')$ be the edge and the pair that belong to $(v,y)$ in \eqref{eq:N4} and \eqref{eq:N5}.
+
+If $e\ne e_0$, then \eqref{eq:N5} gives $\kappa\rho\mu\le5E$. By \eqref{eq:close} $\sm(X_w)\le\rho\mu+5E$, and so
+\[
+S=\sm(X_w)+\sm(X_v)+\sum_{u\in J_v\setminus\{w\}}\sm(X_u)+O_v\le\Bigl(\frac5\kappa+5\Bigr)E+E+E=ME .
+\]
+If $e=e_0$, then $w=w_0$, and \eqref{eq:N4} and \eqref{eq:close} give
+\begin{align*}
+\abs{W_w-\rho\mu D_wy'}+O_w&\le\Lambda(\rho K+1)E+\frac1\rho\sum_{u\in J_w}\sm(X_u)+O_w\\
+&\le(3\Lambda+1+\Lambda)E+2\Lambda E+E=KE .\qedhere
+\end{align*}
+\end{proof}
+
+\begin{lemma}\label{lem:invariant}
+Every state of a gap path from the origin is small or on track at some $(v,y)\in\cT$ with $v\ne t$. After at most one move it is small or on track at $(s,\mathbf u)$.
+\end{lemma}
+
+\begin{proof}
+At the origin $S=0$, so the state is small. Consider a move with the error $\eps$ that starts at a state with the error $E$, and let $\Delta+\eta$ be as in Lemma~\ref{lem:account}(i).
+
+\emph{In the region of the guard with the gap $Y_0$.} By Lemma~\ref{lem:account}(iii) the mass outside the block of $s$ is at most $E$ at the start. Let $\mu=\sm(X_s)$. Then $D_sX_s=\mu D_s\mathbf u$, and so $\abs{W_s-\mu D_s\mathbf u}+O_s\le E/\rho\le KE$ and $O_s\le E$. If the move contains the injection with the amount $\mu'$, then it adds $\mu'D_s\mathbf u$ to $W_s$. We replace $\mu$ by $\mu+\mu'$. By Lemma~\ref{lem:changes}(iii) and since $\frac1\rho\le K$, the state at the end is on track at $(s,\mathbf u)$ with the error $E+\eps$.
+
+\emph{In any other region, starting from a small state.} Transfers do not increase $S$, because $\rho\le1$, and $\eta$ increases it by at most $\eps\le M\eps$. So the state at the end is small.
+
+\emph{In the region of the guard of $e$, starting on track at $(v,y)$.} If $\src(e)$ is $v$ or not in $\{v\}\cup J_v$, then by Lemma~\ref{lem:changes} the state at the end is on track at $(v,y)$ with the error $E+\eps$. If $\src(e)=w\in J_v$, then $g_e(X)\le E$ at the start by Lemma~\ref{lem:account}(iii). By Lemma~\ref{lem:advance} the state at the start is small, which has been treated, or on track at some $(w,y')$ with $w=\src(e)$, and we are in the case before.
+
+\emph{In a region that is not a guard, starting on track at $(v,y)$.} Here $\Delta=0$, and Lemma~\ref{lem:changes}(iii) is enough.
+
+If the first move is not in the region of the guard with the gap $Y_0$, then it starts from a small state and ends in one. This proves the second statement.
+\end{proof}
+
+\begin{lemma}\label{lem:nohalt}
+For the game of a network $V=0$. If there is no $y$ with $(t,y)\in\cT$, then $U^*=0$.
+\end{lemma}
+
+\begin{proof}
+Suppose that $(t,y)\notin\cT$ for all $y$. We show that the reward of every gap path from the origin is at most $0$. By Lemma~\ref{lem:account}(iv) it suffices that $Z\le ME$ at the end. If the last state is small, then $Z\le S\le ME$. Otherwise it is on track at some $(v,y)$ with $v\ne t$. If $t\in J_v$, then $J_v=\{t\}$ by \eqref{eq:N3}, and the pair that belongs to $(v,y)$ in \eqref{eq:N4} would be $(t,y')\in\cT$. So $t\notin J_v$, and $Z\le O_v\le E\le ME$. Hence $U^*\le0$.
+
+Now consider any network. A mixed action together with a best action of the learner is a gap path from the origin with one move. By Lemma~\ref{lem:invariant} it ends in a small state or on track at $(s,\mathbf u)$. Since $t\notin\{s\}\cup J_s$, we again get $Z\le ME$ and a reward of at most $0$. So $V\le0$. The injection has nonnegative gaps and the gap $0$ at its own guard, where it earns $0$. So $V=0$, and $U^*\ge V=0$.
+\end{proof}
+
+\begin{lemma}\label{lem:halt}
+Suppose that there are edges $e_1,\dots,e_h$, $h\ge1$, that form a directed walk from $s$ to $t$, and vectors $z_1,\dots,z_h\ge0$ in $\R^D$ with $r_{e_1}z_1=\mathbf u$ and $r_{e_{i+1}}z_{i+1}=q_{e_i}z_i$ for $1\le i<h$. Then $U^*>0$.
+\end{lemma}
+
+\begin{proof}
+All $z_i$ have mass $1$. Play the injection with the amount $1$. Then, for $i=1,\dots,h$, play the transfers $(e_i,l)$ with the amounts $\rho^{i-1}(z_i)_l$ for $l\in D$. Before the $i$-th of these moves only the block of $\src(e_i)$ is not zero, and the move uses it up. So $g_{e_i}(X)=0$ before and after the move. All gaps of guards agree with the values of the functions $g_{e'}$ and $g_0$. Hence all gaps remain nonnegative, and each action is used in its own region. The last move earns $\rho\cdot\rho^{h-1}>0$, and the others earn $0$. Now use Lemma~\ref{lem:gaps}(ii).
+\end{proof}
+
+\subsection{Stack machines}
+
+A \emph{stack machine} has a finite set $Q$ of states with a start state $q_0\in Q$, a finite nonempty set $\cK$ of stacks and a finite nonempty set $\Gamma$ of symbols. Each $q\in Q$ determines a stack $k(q)$, and for every $o\in\Gamma\cup\{\none\}$ a next state $\delta(q,o)\in Q\cup\{\halt\}$ and a word $w(q,o)$ over $\Gamma$. In the state $q$ the machine reads the top symbol $o$ of the stack $k(q)$, with $o=\none$ if the stack is empty. It replaces this symbol by the word $w(q,o)$, or puts this word on the empty stack if $o=\none$, and goes to $\delta(q,o)$. It halts when it reaches $\halt$. Here $\none\notin\Gamma$ and $\halt\notin Q$.
+
+\emph{Encoding.} Let $B=2\abs\Gamma+2$, and give the symbols $a\in\Gamma$ different digits $\delta_a\in\{1,3,\dots,2\abs\Gamma-1\}$. We encode words, with the top symbol first, by the numbers
+\[
+\code{\,}=0\text{ for the empty word},\qquad\code{a\,l}=\frac{\delta_a+\code l}B .
+\]
+Then $0\le\code l\le1$, and $\code{a\,l}$ lies in the interval $[\frac{\delta_a}B,\frac{\delta_a+1}B]$. These intervals and the point $0$ have distances of at least $\frac1B$ from each other. For words $w$ and $l$ we have $\code{w\,l}=\code w+B^{-\abs w}\code l$, where $\abs w$ is the length of $w$, and $\code w\le1-B^{-\abs w}$.
+
+Let $D=\cK\times\{0,1\}$. The contents $(S_k)_{k\in\cK}$ of the stacks are encoded by the vector $c\in\R^D$ with the pairs
+\[
+\frac1{\abs\cK}\bigl(\code{S_k},\,1-\code{S_k}\bigr)\qquad(k\in\cK),
+\]
+so $c\ge0$ and $\sm(c)=1$. For $\alpha,\beta\ge0$ with $\alpha+\beta\le1$ let $T_k(\alpha,\beta)$ be the linear map on $\R^D$ that changes only the pair $(x,x')$ of the stack $k$, to
+\[
+(\xi,\,x+x'-\xi)\qquad\text{with}\quad\xi=\alpha x+\beta(x+x').
+\]
+It is stochastic. For $q\in Q$ and $o\in\Gamma\cup\{\none\}$ put, with $k=k(q)$ and $w=w(q,o)$,
+\[
+P_{q,o}=\begin{cases}T_k\bigl(\frac1B,\frac{\delta_a}B\bigr)&\text{if }o=a\in\Gamma,\\T_k(0,0)&\text{if }o=\none,\end{cases}
+\qquad
+Q_{q,o}=\begin{cases}T_k\bigl(B^{-\abs w},\code w\bigr)&\text{if }o\in\Gamma,\\T_k\bigl(0,\code w\bigr)&\text{if }o=\none.\end{cases}
+\]
+Let the machine be in the state $q$, let $c$ encode its stacks, and let $o$ be what it reads. Let $c^-$ encode the stacks after the symbol $o$ has been removed, with $c^-=c$ if $o=\none$, and $c'$ the stacks after the step. Then
+\begin{equation}\label{eq:PQ}
+P_{q,o}c^-=c,\qquad Q_{q,o}c^-=c' .
+\end{equation}
+
+\begin{lemma}\label{lem:machine}
+In this situation, for all $z\in\R^D$ with $z\ge0$ and all $\mu\ge0$,
+\begin{enumerate}
+\item $\abs{Q_{q,o}z-\mu c'}\le(4B+3)\,\abs{P_{q,o}z-\mu c}$;
+\item $\displaystyle\abs{P_{q,o'}z-\mu c}\ge\frac\mu{(B+1)\abs\cK}$ for all $o'\in\Gamma\cup\{\none\}$ with $o'\ne o$.
+\end{enumerate}
+\end{lemma}
+
+\begin{proof}
+(i) Let $h=z-\mu c^-$ and $x=P_{q,o}h=P_{q,o}z-\mu c$. On the pair of $k=k(q)$ let $h_1$ and $x_1$ be the first coordinates; $h$ and $x$ have the same sum $\bar x$ on this pair. If $o=a\in\Gamma$, then $x_1=(h_1+\delta_a\bar x)/B$, so $\abs{h_1}\le B\abs{x_1}+B\abs{\bar x}\le2B\abs x$. The first coordinate of $Q_{q,o}h$ on the pair is $B^{-\abs w}h_1+\code w\bar x$, whose absolute value is at most $(2B+1)\abs x$. If $o=\none$, it is $\code w\bar x$. The second coordinate is $\bar x$ minus the first one. On the other pairs $Q_{q,o}h=h=x$. Altogether $\abs{Q_{q,o}h}\le(1+2(2B+1))\abs x$.
+
+(ii) Let $\omega=\code{S_k}$ for the stack $k=k(q)$ before the step, let $\bar z$ be the sum of $z$ on the pair of $k$, and let $x=P_{q,o'}z-\mu c$. The first coordinate of $P_{q,o'}z$ on this pair is $\omega'\bar z$, where $\omega'$ is in the interval that belongs to $o'$ or is $0$ if $o'=\none$. So $\abs{\omega'-\omega}\ge\frac1B$. The linear form that maps a pair $(\xi,\xi')$ to $\xi-\omega(\xi+\xi')$ has coefficients of absolute value at most $1$. It vanishes on the pair of $c$. So $\bar z/B\le\abs x$. Also $\bar z-\mu/\abs\cK$ is the sum of $x$ on the pair, and so $\mu/\abs\cK\le\bar z+\abs x\le(B+1)\abs x$.
+\end{proof}
+
+\emph{The network of a machine.} Let a stack machine and the initial contents of its stacks be given, and let $c_{\rm in}\in\R^D$ encode these contents. The vertices are $s$, $t$, and $A_{q,i}$ and $B_{q,o,i}$ for $q\in Q$, $o\in\Gamma\cup\{\none\}$ and $i\in\{0,1\}$. Let $\mathbf 1$ be the identity matrix and $C_{\rm in}$ the matrix all of whose columns are $c_{\rm in}$. The edges and their matrices are
+\begin{center}
+\begin{tabular}{@{}llll@{}}
+\toprule
+edge $e$&$r_e$&$q_e$&$R_e$\\
+\midrule
+from $s$ to $A_{q_0,0}$&$\mathbf 1$&$C_{\rm in}$&$\mathbf 1$\\
+from $A_{q,i}$ to $B_{q,o,i}$&$P_{q,o}$&$\mathbf 1$&$P_{q,o}$\\
+from $B_{q,o,i}$ to $A_{\delta(q,o),1-i}$, or to $t$ if $\delta(q,o)=\halt$&$\mathbf 1$&$Q_{q,o}$&$\mathbf 1$\\
+\bottomrule
+\end{tabular}
+\end{center}
+Moreover $D_s=C_{\rm in}$, $D_{A_{q,i}}=\mathbf 1$, $D_{B_{q,o,i}}=Q_{q,o}$ and $D_t=\mathbf 1$, and $\mathbf u$ is any standard basis vector. Let $\Lambda=4B+3$ and $\kappa=\frac1{(B+1)\abs\cK}$. The track consists of $(s,\mathbf u)$ and the following pairs. For each $q\in Q$ and each $c$ such that the machine reaches the state $q$ with stacks encoded by $c$, it contains $(A_{q,i},c)$ and $(B_{q,o,i},c^-)$ for $i\in\{0,1\}$, with $o$ and $c^-$ as in \eqref{eq:PQ}. If the machine halts with stacks encoded by $c$, then it contains $(t,c)$.
+
+This is a network. Condition \eqref{eq:N1} can be read off from the table. The set $J_{A_{q,i}}$ consists of vertices $B_{q,o,i}$, and $J_{B_{q,o,i}}$ has only one element, $t$ or a vertex $A_{q',1-i}$. The index $i$ changes, and therefore \eqref{eq:N2} holds. Condition \eqref{eq:N3} holds as well. From $s$ and from $B_{q,o,i}$ there is only one edge. There $R_e$ and $D_w$ are $\mathbf 1$. At $s$ we have $y'=c_{\rm in}=D_s\mathbf u$, and at $B_{q,o,i}$ we have $y'=c'=Q_{q,o}c^-$ by \eqref{eq:PQ}. So $y'=D_vy$ in both cases, and \eqref{eq:N4} holds. At $A_{q,i}$ the correct edge is the one for the symbol $o$ that the machine reads, and \eqref{eq:N4} and \eqref{eq:N5} are Lemma~\ref{lem:machine}.
+
+\begin{proposition}\label{prop:machine}
+In the game of this network $V=0$. If the machine halts, then $U^*>0$. Otherwise $U^*=0$.
+\end{proposition}
+
+\begin{proof}
+If the machine does not halt, then the track has no pair $(t,y)$, and Lemma~\ref{lem:nohalt} applies. If it halts, then follow the edges along the track from $s$ to $t$, and take $z_1=\mathbf u$ and the vector $c^-$ for each of the two edges that belong to one step of the machine. By \eqref{eq:PQ} the assumptions of Lemma~\ref{lem:halt} are satisfied.
+\end{proof}
+
+\subsection{Conclusion}
+
+\begin{proof}[Proof of Theorem~\ref{thm:nodecision}]
+There is a stack machine for which no algorithm decides from $n\ge0$ whether it halts, if at the start one stack contains the word $\mathtt0^n\mathtt1\mathtt\#$ and the others are empty, for certain symbols $\mathtt0,\mathtt1,\mathtt\#$. To see this, take a partial computable function $\psi$ of one natural number whose domain is not decidable, and a stack machine that reads a number $\nu\ge1$ in binary, with the lowest digit on top, searches for an $n$ with $2^n=\nu$, and then computes $\psi(n)$. The word above represents $\nu=2^n$. Such a machine exists because two stacks can simulate the tape of a Turing machine: one holds the cells to the left of the head and the other one the remaining cells.
+
+Fix this machine. For each $n$ we get a network, and its game has fixed numbers $m$ and $N$ of actions. The input $n$ enters only through $c_{\rm in}$. The constants $\Lambda$, $\kappa$, $\rho$, $M$ and $H$ do not depend on it, and neither does the matrix $u_O$. The track may be infinite, but it is used only in the proof and is not needed to compute the game. The vector $c_{\rm in}$ occurs only in the learner's payoffs for the transfers along the edge from $s$. So we get rational matrices $u_L^{(n)}$ with entries in $[-1,1]$, which can be computed from $n$. We divide $u_O$ by $H$. Then its entries are in $[-1,1]$ too. This divides the payoffs of all strategies, and so $U^*$ and $V$, by $H$, and the set of strategies stays the same.
+
+By Section~\ref{sec:networks} and Proposition~\ref{prop:machine} the matrices $u_L^{(n)}$ have the properties stated in the theorem, and $U^*>0$ if and only if the machine halts. Suppose that some algorithm answered the question ``Is $U^*>0$?'' correctly for all $u_L^{(n)}$. Then it would decide for which $n$ the machine halts. So for some $n$ it does not answer this question correctly. Since $V=0$, the correct answer to ``Is $U^*>V$?'' is the same, and the algorithm does not give it either.
+\end{proof}
+
+\section{A game without a bound on the number of steps}\label{sec:five}
+
+\begin{proof}[Proof of Theorem~\ref{thm:five}]
+The actions $\pm e_i$ show that the nonnegative combinations of the learner's payoff vectors generate $\R^5$, and we have seen in Section~\ref{sec:networks} that then no learner action is weakly dominated.
+
+We write a vector of gaps as $(x_1,\dots,x_5)$ and call $\xi=x_1+x_2$ the \emph{store}. Consider a gap path of duration one from the gaps of a state $P$, with at most $K$ moves and reward $R$. Let $T_I$ be the total time of the action $I$ in region $3$. Let $W$ be the total time of $A$ in region $4$ and of $B$ in region $5$, and let $E$ be the remaining time. Then
+\begin{equation}\label{eq:time}
+T_I+W+E=1,\qquad R=W-10E .
+\end{equation}
+
+\emph{What the actions do.} In region $3$ the action $I$ raises the store at rate $1$ and leaves $x_3$ at $0$. In regions $4$ and $5$ the actions $A$ and $B$ lower the store at rate $\frac12$ and raise $x_3$ at rate $1$. During the remaining time the store changes at a rate of at most $4$, and $x_1$, $x_2$ and $x_3$ at a rate of at most $2$, in absolute value. The table of the game shows this. Let $\xi_0$ and $\xi_1$ be the store at the start and at the end, and $\zeta_0$ and $\zeta_1$ the gap $x_3$ at the start and at the end. Then
+\begin{gather}
+\xi_1-\xi_0\le T_I-\tfrac12W+4E,\label{eq:store}\\
+\zeta_1\ge\zeta_0+W-2E,\qquad\text{and }\zeta_0\le2E\text{ if }T_I>0.\label{eq:third}
+\end{gather}
+The last inequality holds because $x_3=0$ in region $3$, and before that only the remaining time can lower $x_3$.
+
+\emph{Halving.} Consider a move in region $4$ that contains $A$ with the amount $w$ and other actions with the total amount $\eps$. The gap $x_1$ stays nonnegative, so $w\le x_1+2\eps$ with the value $x_1$ at the start of the move. Hence the store at the end of the move is at least the store at its start minus $(\frac12w+4\eps)$. Since $w$ is at most the store at the start plus $2\eps$, this is at least half of the store at the start, minus $5\eps$. The same is true in region $5$ with $B$ and $x_2$. In region $3$ the action $I$ raises the store, and in the other regions only the remaining time matters. So if $\xi$ and $\xi'$ are the store before and after any move, $i$ is the time of $I$ in region $3$ during this move and $\eps$ is the remaining time during it, then $\xi'\ge\frac12\xi+i-5\eps$. By induction on the number of moves this gives
+\begin{equation}\label{eq:halving}
+\xi_1\ge c_KT_I-5E .
+\end{equation}
+Indeed, if $I$ is used in the first of $K$ moves, then at most $K-1$ halvings follow, and $c_K=2^{-(K-1)}$. If $I$ is used later, then there are fewer.
+
+\emph{The bound.} Suppose that $P=0$, or that the gap path ends at the gaps of $rP$ with $r\ge1$, which are $r$ times the gaps of $P$. We show that $R\le b_K$. Assume that $R>b_K$. In both cases $\xi_1\ge\xi_0$. Since $b_K\ge0$, we have $R>0$, so $W>10E$, and \eqref{eq:store} gives $T_I\ge\frac12W-4E>0$. Since $T_I$ and $W$ are both positive, there are at least two moves. So $K\ge2$, $c_K\le\frac12$ and $R>b_K\ge\frac12$. Then $W>\frac12+10E$ and $T_I<\frac12$.
+
+We claim that
+\begin{equation}\label{eq:gain}
+\xi_1-\xi_0\ge c_KT_I-6E .
+\end{equation}
+If $P=0$, then $\xi_0=0$, and this follows from \eqref{eq:halving}. Otherwise $\xi_1=r\xi_0$ and $\zeta_1=r\zeta_0$. By \eqref{eq:third} $\zeta_0\le2E$, and $\zeta_1\ge W-2E>\frac12$. So $2Er>\frac12$, that is, $\frac1r<4E$, and $\xi_0\le4E\xi_1$. Since $E<\frac1{10}$, we have $4E<1$, and by \eqref{eq:halving}
+\[
+\xi_1-\xi_0\ge(1-4E)\xi_1\ge(1-4E)(c_KT_I-5E)\ge c_KT_I-5E-4E\,c_KT_I\ge c_KT_I-6E,
+\]
+because $c_KT_I\le\frac14$.
+
+By \eqref{eq:store} and \eqref{eq:gain}, $\frac12W\le(1-c_K)T_I+10E$. We insert $W=R+10E$ and $T_I=1-R-11E$ from \eqref{eq:time} and get
+\[
+\tfrac12R+(1-c_K)R\le(1-c_K)+5E-11(1-c_K)E\le1-c_K,
+\]
+since $1-c_K\ge\frac12$. This says that $R\le b_K$, a contradiction.
+
+\emph{The bound is attained.} Start at the origin and play $I$ in region $3$ for the time $1$. This gives the gaps $(1,0,0,0,0)$. Then play $A$ in region $4$ for the time $1$, $B$ in region $5$ for the time $\frac12$, $A$ for the time $\frac14$, and so on, with $K-1$ moves after the first one. Each of them uses up one of the gaps $x_1$, $x_2$ and makes the other one half as large as the first one was. The gaps $x_4$ and $x_5$ remain $0$. The duration is $1+(2-2c_K)$ and the reward is $2-2c_K$. By Lemma~\ref{lem:gaps}(ii) there is a strategy with $K$ steps and payoff $b_K$.
+
+By Lemma~\ref{lem:gaps}(i) the upper bounds hold for strategies and for paths from $P$ to $rP$ as well. Since $b_K<\frac23$ and $b_K\to\frac23$ for $K\to\infty$, we get $U^*=\frac23$.
+\end{proof}
+
+\begin{remark}
+In these strategies several learner actions are tied for the whole time, and the optimizer chooses among them. This is allowed in the control problem, and it is not essential for the value. Suppose that a game contains, for every learner action $j$, optimizer actions with the learner's payoffs $e_j$ and $-e_j$, as the games of Theorems~\ref{thm:nodecision} and~\ref{thm:five} do. Before each step with the learner action $j$ play the first of them for a short time $\delta$, and after the step play the second one for the time $\delta$. Then $j$ is the only best action during the whole step, by a margin of at least $\delta$. It is also the only best action in the interior of the two added steps. If the strategy has $K$ steps and payoff $U$, then its duration is now $1+2K\delta$, and we divide all durations by this number. So ties occur only at finitely many times. If the optimizer's payoffs are at least $-H$, for some $H\ge0$, then the new payoff is at least $(U-2K\delta H)/(1+2K\delta)$, which tends to $U$ for $\delta\to0$. This remark is not part of the formalization.
+\end{remark}
+
+\section{The formal proof}\label{sec:lean}
+
+Theorems~\ref{thm:approx}, \ref{thm:nodecision} and~\ref{thm:five} are formalized in Lean~4 \cite{Lean4} with Mathlib \cite{Mathlib}. The statements, with all definitions that they use, are in one separate file of about 200 lines, \texttt{SteeringChallenge.lean}. That file contains no proofs. They are in separate modules, which prove the same statements. The formal proof assumes nothing beyond the statements, and uses only Lean's standard axioms: propositional extensionality, quotient soundness and choice. The names of the statements are as follows.
+\par\bigskip
+\begin{center}
+\footnotesize
+\begin{tabular}{@{}ll@{}}
+\toprule
+Theorem~\ref{thm:approx}&\texttt{Steering.uniform\_approximation}\\
+Theorem~\ref{thm:nodecision}&\texttt{Steering.no\_decision}\\
+Theorem~\ref{thm:five}&\texttt{Steering.Five.value\_and\_path\_bound}\\
+\bottomrule
+\end{tabular}
+\end{center}
+\bigskip
+
+An algorithm that need not halt is a partial recursive function in the sense of Mathlib, \texttt{Partrec}. In Theorem~\ref{thm:approx} its input is $m$, $N$, the lists of the entries of $u_O$ and $u_L$, and $n$. The control problem is defined as in the introduction, with states and not with gaps. The assumption of Theorem~\ref{thm:approx} is called \texttt{GeneratesModConstants}, and the two assumptions of \cite{DSS} are called \texttt{GeneratesAll} and \texttt{NoWeakDominance}.
+
+The formal proof follows the sections above. In a few places it uses slightly different constants. For Theorem~\ref{thm:approx} the predicate \texttt{Accept} says what the data and the tests are. The search itself is not written out. Instead there are general lemmas that properties built in certain ways can be confirmed by a search, and they are applied to \texttt{Accept}. The machine of Section~\ref{sec:undecidable} comes from Mathlib's translation of partial recursive functions into machines with four stacks.
+
+The following is not part of the formalization: \cite[Theorem~10]{DSS}, which connects $U^*$ with learning algorithms; that the number returned by the algorithm of Theorem~\ref{thm:approx} is the payoff of a strategy, and that its answer is correct whenever it halts; the comparison of the definitions and of Theorem~\ref{thm:five} with \cite{DSS} and \cite{ACS}; the remarks on lower bounds for $U^*-V$ and on ties. Some simple consequences are not stated separately in Lean either: that $V$ is attained, that $U^*\ge V$ in general, that a path from $P$ to $rP$, with $r\ge1$ and $P$ reachable up to a constant, gives a lower bound for $U^*$ by repetition, that no strategy attains $U^*$ in Theorem~\ref{thm:five}, and how small the payoff of a halting computation is. Some lemmas of this paper are split into several parts in Lean, or are proved there only in the form in which they are used.
+
+\begin{thebibliography}{99}
+\bibitem{ACS} E.~R.~Arunachaleswaran, N.~Collina and J.~Schneider, \emph{Pareto-optimal algorithms for learning in games}, arXiv:2402.09549.
+\bibitem{AMP} E.~Asarin, O.~Maler and A.~Pnueli, \emph{Reachability analysis of dynamical systems having piecewise-constant derivatives}, Theoretical Computer Science 138 (1995), 35--65.
+\bibitem{ADD} A.~Assos, Y.~Dagan and C.~Daskalakis, \emph{Maximizing utility in multi-agent environments by anticipating the behavior of other learners}, arXiv:2407.04889.
+\bibitem{ADR} A.~Assos, Y.~Dagan and N.~Rajaraman, \emph{Computational intractability of strategizing against online learners}, arXiv:2503.04202.
+\bibitem{BJM} P.~Bouyer, S.~Jaziri and N.~Markey, \emph{On the value problem in weighted timed games}, in: 26th International Conference on Concurrency Theory (CONCUR 2015), LIPIcs~42, 2015, 311--324.
+\bibitem{DSS} Y.~Deng, J.~Schneider and B.~Sivan, \emph{Strategizing against no-regret learners}, Advances in Neural Information Processing Systems 32 (2019); arXiv:1909.13861.
+\bibitem{GKSTVWW} G.~Guruganesh, Y.~Kolumbus, J.~Schneider, I.~Talgam-Cohen, E.-V.~Vlatakis-Gkaragkounis, J.~R.~Wang and S.~M.~Weinberg, \emph{Contracting with a learning agent}, arXiv:2401.16198.
+\bibitem{Lean4} L.~de~Moura and S.~Ullrich, \emph{The Lean~4 theorem prover and programming language}, in: Automated Deduction -- CADE~28, Lecture Notes in Comput. Sci.~12699, Springer, 2021, 625--635.
+\bibitem{Mathlib} The mathlib Community, \emph{The Lean mathematical library}, in: Proceedings of the 9th ACM SIGPLAN International Conference on Certified Programs and Proofs (CPP 2020), ACM, 2020, 367--381.
+\bibitem{Overman} W.~Overman, \emph{Planning against learning in rank-1 games}, arXiv:2608.18067.
+\bibitem{SV} Y.~Su and E.-V.~Vlatakis-Gkaragkounis, \emph{The complexity of strategizing against no-regret learners: pure when it is easy, hard even when mixed}, arXiv:2610.36261.
+\bibitem{Wang} Y.~Wang, \emph{Why optimal play against a mean-based learner can require a return to the same region}, version 1.0.0, Zenodo, 29 December 2026, doi:10.5281/zenodo.25745211.
+\end{thebibliography}
+
+\end{document}

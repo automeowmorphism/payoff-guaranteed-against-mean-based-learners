@@ -1,0 +1,13 @@
+name = "steering"
+defaultTargets = ["Steering"]
+
+[[require]]
+name = "TauCeti"
+git = "https://github.com/TauCetiProject/TauCeti"
+rev = "v4.37.0"
+
+[[lean_lib]]
+name = "Steering"
+
+[[lean_lib]]
+name = "SteeringChallenge"
